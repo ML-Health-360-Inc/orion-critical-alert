@@ -4,15 +4,15 @@ Sends a Teams alert as soon as Orion CXR v5 finds a critical class:
 **Pneumothorax** or **Pleural Effusion** (Orion class `Effusion`).
 
 The Orion code is not changed. The Orion job gets one small task, and the
-alert itself is a separate Databricks job that runs on Orion's own
-all-purpose cluster (`Orion-CXR-v5.0`).
+alert itself is a separate Databricks job that runs on the all-purpose
+cluster `Orion CXR Clinical Drift Monitoring`.
 
 ```
 Orion job (cluster Orion-CXR-v5.0)
   [orion task] ──► [critical_relay]   reads /data/cxr_study_jobs/<study>/, ~2 s
                         │  critical found → start alert job with payload_json
                         ▼                    (does not wait)
-Alert job (separate job, same cluster Orion-CXR-v5.0)
+Alert job (separate job, cluster Orion CXR Clinical Drift Monitoring)
   [send_teams_alert]  payload_json → Teams Workflow webhook
 ```
 
@@ -22,13 +22,11 @@ Orion v5 has no `pipeline.data_dir` in its config, so it writes to `/data`,
 which is the cluster's **local disk**. No other cluster can read it, and
 it is lost when the cluster terminates. So the relay runs on the same
 cluster right after Orion, reads the result there and hands a small JSON to
-the alert job. The alert job reads no files. It runs on the same
-all-purpose cluster, which is already up because Orion just ran, so it
-starts in seconds and needs no extra compute.
+the alert job. The alert job reads no files, so it runs on a different
+cluster, `Orion CXR Clinical Drift Monitoring` (DBR 17.3 LTS ML).
 
-The cluster terminates after 120 minutes idle. An alert started after that
-waits for the GPU cluster to start (several minutes). In normal use the
-alert starts right after Orion, so the cluster is running.
+That cluster terminates after 120 minutes idle. If it is not running when
+an alert comes, the alert waits for it to start (several minutes).
 
 We do not move `data_dir` to shared storage. That would keep every study's
 DICOMs and PNGs (patient data) on permanent storage and slow Orion down.
@@ -54,7 +52,7 @@ card says `Not available`.
 | File | Runs where | What it does |
 |---|---|---|
 | `critical_relay.py` | Orion job, Orion's GPU cluster | Reads the result, starts the alert job if critical |
-| `send_teams_alert.py` | Alert job, cluster Orion-CXR-v5.0 | Builds the card from `payload_json`, posts to Teams |
+| `send_teams_alert.py` | Alert job, cluster Orion CXR Clinical Drift Monitoring | Builds the card from `payload_json`, posts to Teams |
 | `alert_core.py` | both | Orion v5 parsing, card, HTTP |
 | `alert_job.json` | | Alert job definition |
 | `orion_relay_task.json` | | Task to add to the Orion job |
@@ -77,9 +75,10 @@ card says `Not available`.
    Read-only). It must belong to the identity the jobs run as.
 4. **Alert job.** Jobs > Create > Edit as JSON, paste `alert_job.json`
    (delete the `_readme` line). Note the job ID. It uses
-   `existing_cluster_id` `1012-043351-ftod9uos` (`Orion-CXR-v5.0`, Dedicated
-   access, group `ml-team`, DBR 14.3 LTS ML). The identity the job runs as
-   must be in `ml-team` and have *Can Restart* on the cluster. No libraries
+   `existing_cluster_id` `1112-044900-z1cib15o` (`Orion CXR Clinical Drift
+   Monitoring`, DBR 17.3 LTS ML, Dedicated access). The job's *Run as*
+   identity must be the cluster's dedicated user or in its dedicated group,
+   and must have *Can Restart* on the cluster. No libraries
    or environment variables are needed: the code uses the standard library,
    and `dbutils` / `databricks-sdk` come with the runtime. If the Orion
    cluster changes (for example to a new runtime), update the ID here.
