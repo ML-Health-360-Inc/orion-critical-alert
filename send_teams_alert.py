@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Alert job (separate Databricks job, CPU / serverless).
+Alert job (separate Databricks job, on Orion's all-purpose cluster).
 
 Takes the alert as payload_json (set by critical_relay.py) and posts one
 Adaptive Card to a Teams Workflow webhook. No file reads, no DB calls.
