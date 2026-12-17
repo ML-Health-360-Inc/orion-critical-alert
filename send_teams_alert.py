@@ -34,7 +34,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 logging.basicConfig(
     level=logging.INFO,
@@ -44,7 +44,7 @@ logging.basicConfig(
 logger = logging.getLogger("orion_critical_alert")
 
 # Orion detector/MLC class name -> name shown on the card.
-CRITICAL_CLASSES: Dict[str, str] = {
+CRITICAL_CLASSES: dict[str, str] = {
     "Pneumothorax": "Pneumothorax",
     "Effusion": "Pleural Effusion",
 }
@@ -56,17 +56,24 @@ _CLASS_ORDER = ["Pneumothorax", "Effusion"]
 # Locate + read Orion output
 # --------------------------------------------------------------------------
 
+
 def safe_dir_name(uid: str) -> str:
     """Same rule Orion uses for cxr_study_jobs/<study> (run_cxr_study_job._safe_dir_name)."""
     return re.sub(r"[^\w.\-]+", "_", uid)[:200] or "study"
 
 
 def results_path_for(data_dir: str, study_id: str) -> Path:
-    return Path(data_dir) / "cxr_study_jobs" / safe_dir_name(study_id) / "results" / "pipeline_results.json"
+    return (
+        Path(data_dir)
+        / "cxr_study_jobs"
+        / safe_dir_name(study_id)
+        / "results"
+        / "pipeline_results.json"
+    )
 
 
-def load_results(path: Path) -> List[Dict[str, Any]]:
-    with open(path, "r", encoding="utf-8") as f:
+def load_results(path: Path) -> list[dict[str, Any]]:
+    with open(path, encoding="utf-8") as f:
         data = json.load(f)
     if not isinstance(data, list):
         raise ValueError(f"Expected a list of studies in {path}, got {type(data).__name__}")
@@ -77,12 +84,13 @@ def load_results(path: Path) -> List[Dict[str, Any]]:
 # Critical detection
 # --------------------------------------------------------------------------
 
-def find_critical(study: Dict[str, Any], fallback_study_id: str = "") -> Optional[Dict[str, Any]]:
+
+def find_critical(study: dict[str, Any], fallback_study_id: str = "") -> dict[str, Any] | None:
     """Return one alert dict for the study, or None if no critical class."""
     present = set(study.get("active_classes") or [])
     present |= set(study.get("nonlocalized_pathologies") or [])
 
-    best_conf: Dict[str, float] = {}
+    best_conf: dict[str, float] = {}
     for f in study.get("findings") or []:
         cls = f.get("pathology")
         if not cls:
@@ -95,10 +103,12 @@ def find_critical(study: Dict[str, Any], fallback_study_id: str = "") -> Optiona
     hits = []
     for cls in _CLASS_ORDER:
         if cls in present:
-            hits.append({
-                "name": CRITICAL_CLASSES[cls],
-                "confidence": round(best_conf[cls], 4) if cls in best_conf else None,
-            })
+            hits.append(
+                {
+                    "name": CRITICAL_CLASSES[cls],
+                    "confidence": round(best_conf[cls], 4) if cls in best_conf else None,
+                }
+            )
     if not hits:
         return None
 
@@ -109,7 +119,9 @@ def find_critical(study: Dict[str, Any], fallback_study_id: str = "") -> Optiona
     }
 
 
-def build_alerts(results: List[Dict[str, Any]], fallback_study_id: str = "") -> List[Dict[str, Any]]:
+def build_alerts(
+    results: list[dict[str, Any]], fallback_study_id: str = ""
+) -> list[dict[str, Any]]:
     alerts = []
     for study in results:
         a = find_critical(study, fallback_study_id)
@@ -122,11 +134,12 @@ def build_alerts(results: List[Dict[str, Any]], fallback_study_id: str = "") -> 
 # Teams card
 # --------------------------------------------------------------------------
 
-def _fmt_conf(conf: Optional[float]) -> str:
+
+def _fmt_conf(conf: float | None) -> str:
     return f"{conf * 100:.1f}%" if conf is not None else "Not localized"
 
 
-def build_card(alert: Dict[str, Any]) -> Dict[str, Any]:
+def build_card(alert: dict[str, Any]) -> dict[str, Any]:
     """Teams Workflow webhook body: message with one Adaptive Card attachment."""
     classes = alert["critical_classes"]
     facts = [
@@ -137,10 +150,12 @@ def build_card(alert: Dict[str, Any]) -> Dict[str, Any]:
     if len(classes) == 1:
         facts.append({"title": "Model Confidence", "value": _fmt_conf(classes[0]["confidence"])})
     else:
-        facts.append({
-            "title": "Model Confidence",
-            "value": " | ".join(f"{c['name']}: {_fmt_conf(c['confidence'])}" for c in classes),
-        })
+        facts.append(
+            {
+                "title": "Model Confidence",
+                "value": " | ".join(f"{c['name']}: {_fmt_conf(c['confidence'])}" for c in classes),
+            }
+        )
 
     card = {
         "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
@@ -161,11 +176,13 @@ def build_card(alert: Dict[str, Any]) -> Dict[str, Any]:
     }
     return {
         "type": "message",
-        "attachments": [{
-            "contentType": "application/vnd.microsoft.card.adaptive",
-            "contentUrl": None,
-            "content": card,
-        }],
+        "attachments": [
+            {
+                "contentType": "application/vnd.microsoft.card.adaptive",
+                "contentUrl": None,
+                "content": card,
+            }
+        ],
     }
 
 
@@ -173,11 +190,14 @@ def build_card(alert: Dict[str, Any]) -> Dict[str, Any]:
 # Send
 # --------------------------------------------------------------------------
 
-def post_json(url: str, body: Dict[str, Any], retries: int = 2, timeout: float = 10.0) -> None:
+
+def post_json(url: str, body: dict[str, Any], retries: int = 2, timeout: float = 10.0) -> None:
     data = json.dumps(body).encode("utf-8")
-    last_err: Optional[Exception] = None
+    last_err: Exception | None = None
     for attempt in range(retries + 1):
-        req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"}, method="POST")
+        req = urllib.request.Request(
+            url, data=data, headers={"Content-Type": "application/json"}, method="POST"
+        )
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 if 200 <= resp.status < 300:
@@ -194,7 +214,7 @@ def post_json(url: str, body: Dict[str, Any], retries: int = 2, timeout: float =
     raise RuntimeError(f"Teams webhook POST failed: {last_err}")
 
 
-def resolve_webhook_url(args: argparse.Namespace) -> Optional[str]:
+def resolve_webhook_url(args: argparse.Namespace) -> str | None:
     if args.webhook_url:
         return args.webhook_url
     if os.environ.get("TEAMS_WEBHOOK_URL"):
@@ -202,6 +222,7 @@ def resolve_webhook_url(args: argparse.Namespace) -> Optional[str]:
     if args.secret_scope and args.secret_key:
         try:
             from databricks.sdk.runtime import dbutils  # available on Databricks compute
+
             return dbutils.secrets.get(scope=args.secret_scope, key=args.secret_key)
         except Exception as e:
             logger.error("Could not read secret %s/%s: %s", args.secret_scope, args.secret_key, e)
@@ -212,11 +233,15 @@ def resolve_webhook_url(args: argparse.Namespace) -> Optional[str]:
 # Main
 # --------------------------------------------------------------------------
 
+
 def parse_args(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Orion critical-finding Teams alert")
     p.add_argument("--study-id", default="", help="Study Instance UID passed to the Orion job")
-    p.add_argument("--data-dir", default=os.environ.get("CXR_DATA_DIR", ""),
-                   help="Orion CXR_DATA_DIR (pipeline.data_dir)")
+    p.add_argument(
+        "--data-dir",
+        default=os.environ.get("CXR_DATA_DIR", ""),
+        help="Orion CXR_DATA_DIR (pipeline.data_dir)",
+    )
     p.add_argument("--results-path", default=None, help="Read this pipeline_results.json directly")
     p.add_argument("--webhook-url", default=None)
     p.add_argument("--secret-scope", default="orion-alerts")
@@ -237,7 +262,9 @@ def main(argv=None) -> int:
         return 1
 
     if not path.is_file():
-        logger.error("pipeline_results.json not found: %s (is pipeline.save_study_outputs true?)", path)
+        logger.error(
+            "pipeline_results.json not found: %s (is pipeline.save_study_outputs true?)", path
+        )
         return 1
 
     alerts = build_alerts(load_results(path), fallback_study_id=args.study_id)
@@ -255,10 +282,13 @@ def main(argv=None) -> int:
         logger.error("No Teams webhook URL (--webhook-url, TEAMS_WEBHOOK_URL or secret scope)")
         return 1
 
-    for a, card in zip(alerts, cards):
+    for a, card in zip(alerts, cards, strict=True):
         post_json(url, card)
-        logger.info("Alert sent: study=%s classes=%s",
-                    a["study_id"], [c["name"] for c in a["critical_classes"]])
+        logger.info(
+            "Alert sent: study=%s classes=%s",
+            a["study_id"],
+            [c["name"] for c in a["critical_classes"]],
+        )
     return 0
 
 

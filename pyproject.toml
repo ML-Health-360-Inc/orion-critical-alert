@@ -1,0 +1,24 @@
+[project]
+name = "orion-critical-alert"
+version = "0.1.0"
+description = "Teams alert for Orion critical CXR findings (pneumothorax, pleural effusion)"
+requires-python = ">=3.10"
+
+[tool.black]
+line-length = 100
+target-version = ["py310"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+# E/W pycodestyle, F pyflakes, I isort, B bugbear, UP pyupgrade, SIM simplify
+select = ["E", "W", "F", "I", "B", "UP", "SIM"]
+ignore = ["E501"]  # line length is black's job
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402"]  # sys.path insert before import
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
