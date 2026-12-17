@@ -1,0 +1,48 @@
+[
+  {
+    "study_instance_uid": "1.2.826.0.1.3680043.8.498.TEST.EFFUSION",
+    "original_study_instance_uid": "1.2.826.0.1.3680043.8.498.TEST.EFFUSION",
+    "study_status": "abnormal",
+    "report": "",
+    "models": {
+      "detector": {
+        "active_classes": [
+          "Cardiomegaly",
+          "Effusion"
+        ],
+        "per_image": {}
+      },
+      "spine": null,
+      "ptx": null,
+      "overlay_findings": {
+        "series_PA/img_0001.png": [
+          {
+            "class": "Effusion",
+            "score": 0.7788,
+            "zone": "Right Lower Zone",
+            "bbox_xywh": [
+              10,
+              20,
+              100,
+              120
+            ]
+          },
+          {
+            "class": "Cardiomegaly",
+            "score": 0.81,
+            "zone": "Mediastinum",
+            "bbox_xywh": [
+              10,
+              20,
+              100,
+              120
+            ]
+          }
+        ]
+      },
+      "bc_gate": {
+        "per_image": {}
+      }
+    }
+  }
+]

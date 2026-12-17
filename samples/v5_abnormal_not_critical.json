@@ -1,0 +1,36 @@
+[
+  {
+    "study_instance_uid": "1.2.826.0.1.3680043.8.498.TEST.OPACITY",
+    "original_study_instance_uid": "1.2.826.0.1.3680043.8.498.TEST.OPACITY",
+    "study_status": "abnormal",
+    "report": "",
+    "models": {
+      "detector": {
+        "active_classes": [
+          "Opacity"
+        ],
+        "per_image": {}
+      },
+      "spine": null,
+      "ptx": null,
+      "overlay_findings": {
+        "series_PA/img_0001.png": [
+          {
+            "class": "Opacity",
+            "score": 0.66,
+            "zone": "Right Middle Zone",
+            "bbox_xywh": [
+              10,
+              20,
+              100,
+              120
+            ]
+          }
+        ]
+      },
+      "bc_gate": {
+        "per_image": {}
+      }
+    }
+  }
+]
