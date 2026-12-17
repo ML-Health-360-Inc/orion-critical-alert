@@ -1,0 +1,15 @@
+[
+  {
+    "patient_id": "anon_003",
+    "status": "abnormal",
+    "num_images": 1,
+    "modalities": ["DX"],
+    "primary_modality": "DX",
+    "image_details": [],
+    "findings": [],
+    "active_classes": ["Pneumothorax"],
+    "nonlocalized_pathologies": ["Pneumothorax"],
+    "report": "",
+    "original_study_instance_uid": "1.2.826.0.1.3680043.8.498.TEST.PTX_NOLOC"
+  }
+]

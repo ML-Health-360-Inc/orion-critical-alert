@@ -1,0 +1,12 @@
+{
+  "_readme": "The only change to the Orion job: add this task to its tasks[]. No code, no cluster. Starts the separate alert job with the same study UID after the Orion task succeeds. Replace every <...>.",
+  "task_key": "trigger_critical_alert",
+  "depends_on": [{ "task_key": "<ORION_TASK_KEY>" }],
+  "run_if": "ALL_SUCCESS",
+  "run_job_task": {
+    "job_id": "<ALERT_JOB_ID from orion-critical-alert>",
+    "job_parameters": {
+      "study_uid": "{{job.parameters.<STUDY_UID_PARAM>}}"
+    }
+  }
+}

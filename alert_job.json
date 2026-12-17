@@ -1,0 +1,32 @@
+{
+  "_readme": "Separate Databricks job, code pulled from GitHub at run time. Create once (Jobs UI > JSON, or `databricks jobs create --json @alert_job.json`). Replace every <...>. Test: Run now with study_uid = a study Orion already processed.",
+  "name": "orion-critical-alert",
+  "max_concurrent_runs": 50,
+  "git_source": {
+    "git_url": "https://github.com/ML-Health-360-Inc/orion-critical-alert",
+    "git_provider": "gitHub",
+    "git_branch": "main"
+  },
+  "parameters": [{ "name": "study_uid", "default": "" }],
+  "tasks": [
+    {
+      "task_key": "send_teams_alert",
+      "spark_python_task": {
+        "python_file": "send_teams_alert.py",
+        "source": "GIT",
+        "parameters": [
+          "--study-id", "{{job.parameters.study_uid}}",
+          "--data-dir", "<SAME CXR_DATA_DIR AS ORION pipeline.data_dir>",
+          "--secret-scope", "orion-alerts",
+          "--secret-key", "teams_workflow_url"
+        ]
+      },
+      "environment_key": "alert_env",
+      "timeout_seconds": 300,
+      "max_retries": 0
+    }
+  ],
+  "environments": [
+    { "environment_key": "alert_env", "spec": { "client": "1" } }
+  ]
+}
