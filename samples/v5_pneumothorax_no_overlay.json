@@ -1,0 +1,22 @@
+[
+  {
+    "study_instance_uid": "1.2.826.0.1.3680043.8.498.TEST.PTX_NOZONE",
+    "original_study_instance_uid": "1.2.826.0.1.3680043.8.498.TEST.PTX_NOZONE",
+    "study_status": "abnormal",
+    "report": "",
+    "models": {
+      "detector": {
+        "active_classes": [
+          "Pneumothorax"
+        ],
+        "per_image": {}
+      },
+      "spine": null,
+      "ptx": null,
+      "overlay_findings": {},
+      "bc_gate": {
+        "per_image": {}
+      }
+    }
+  }
+]

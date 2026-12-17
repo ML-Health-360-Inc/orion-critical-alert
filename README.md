@@ -1,121 +1,130 @@
 # orion-critical-alert
 
-Sends a Teams alert as soon as the Orion CXR job finds a critical class:
+Sends a Teams alert as soon as Orion CXR v5 finds a critical class:
 **Pneumothorax** or **Pleural Effusion** (Orion class `Effusion`).
 
-The Orion code is not changed. The alert is its own Databricks job
-(`orion-critical-alert`, CPU). It reads the `pipeline_results.json` that
-Orion already wrote, then posts to a Teams Workflow webhook. It makes no
-database calls and does not run the model again.
+The Orion code is not changed. The Orion job gets one small task, and the
+alert itself is a separate Databricks job on CPU.
 
 ```
-Orion job:   [orion GPU task] ──► [trigger_critical_alert: Run Job task]
-                                              │  study_uid
-                                              ▼
-Alert job:   [send_teams_alert: CPU / serverless]  ──►  Teams
+Orion job (Orion's GPU cluster)
+  [orion task] ──► [critical_relay]   reads /data/cxr_study_jobs/<study>/, ~2 s
+                        │  critical found → start alert job with payload_json
+                        ▼                    (does not wait)
+Alert job (separate, CPU serverless)
+  [send_teams_alert]  payload_json → Teams Workflow webhook
 ```
 
-The only change to the Orion job is one "Run Job" task
-(`orion_trigger_task.json`). It needs no cluster and no code. It waits for
-the alert job to finish, so the Orion run shows a little longer, but Orion's
-report has already been posted by then.
+## Why a relay task
+
+Orion v5 has no `pipeline.data_dir` in its config, so it writes to `/data`,
+which is the GPU cluster's **local disk**. No other cluster can read it, and
+it is deleted when the job cluster stops. So the relay runs on the same
+cluster right after Orion, reads the result there and hands a small JSON to
+the alert job. The alert job reads no files, so it can run on serverless and
+start in seconds.
+
+We do not move `data_dir` to shared storage. That would keep every study's
+DICOMs and PNGs (patient data) on permanent storage and slow Orion down.
 
 ## Card
 
-One card per study. If both classes are found, they go in the same card.
+One card per study. If both classes are found, they are in the same card.
 
-| Field | Source in `pipeline_results.json` |
+| Field | Source |
 |---|---|
-| Study ID | `original_study_instance_uid` (falls back to `--study-id`) |
-| Critical Class | `active_classes` / `findings[].pathology` / `nonlocalized_pathologies` |
-| Modality | `primary_modality` |
-| Model Confidence | max `findings[].confidence` (detector) for that class |
+| Study ID | `original_study_instance_uid` in `pipeline_results.json` (falls back to `--study-id`) |
+| Critical Class | `models.detector.active_classes` (M8 detector) |
+| Modality | DICOM header of the first image in `pacs_download/` (not in `pipeline_results.json`) |
+| Model Confidence | highest `models.overlay_findings[*][].score` for that class (M8 detector box score) |
 
-The confidence is the **detector box confidence**, not the classifier
-(MLC) probability. Orion does not save the MLC probability. If the
-classifier flagged the class but the detector did not localize it, the
-card shows `Not localized`.
+The confidence is the **M8 detector box score**. The BC gate probabilities
+are per group ("Pleural" covers both classes), so they cannot be used per
+class. If Orion's zone mapping failed, `overlay_findings` is empty and the
+card says `Not available`.
 
-## How it finds the file
+## Files
 
-`<data_dir>/cxr_study_jobs/<study id, same sanitising as Orion>/results/pipeline_results.json`
+| File | Runs where | What it does |
+|---|---|---|
+| `critical_relay.py` | Orion job, Orion's GPU cluster | Reads the result, starts the alert job if critical |
+| `send_teams_alert.py` | Alert job, CPU serverless | Builds the card from `payload_json`, posts to Teams |
+| `alert_core.py` | both | Orion v5 parsing, card, HTTP |
+| `alert_job.json` | | Alert job definition |
+| `orion_relay_task.json` | | Task to add to the Orion job |
 
-This needs `pipeline.save_study_outputs = true` in the Orion config (the
-default). If it is false, Orion deletes its workspace and the file is gone.
+`payload_json` example: `samples/alert_both.json`.
 
 ## Setup
 
 1. **Teams Workflow.** In Teams, open Workflows and use the template
    *"Send webhook alerts to a chat"* (personal test) or *"Post to a channel
    when a webhook request is received"* (real channel). Copy the URL.
-2. **Secret.** Save the URL in a Databricks secret:
-   `databricks secrets create-scope orion-alerts` and
-   `databricks secrets put-secret orion-alerts teams_workflow_url`.
+2. **Secret.**
+   ```powershell
+   databricks secrets create-scope orion-alerts
+   databricks secrets put-secret orion-alerts teams_workflow_url --string-value "<workflow URL>"
+   ```
    To move from personal chat to the channel, change only this secret.
-3. **Git credential.** The alert job pulls this repo from GitHub on every
-   run (`git_source`, branch `main`). The job's run-as identity needs a
-   GitHub credential in Databricks (User settings > Linked accounts, or the
-   Databricks GitHub App with access to this repo). For a service principal,
-   add the credential for that principal.
-4. **Alert job.** Create the job from `alert_job.json` and note its job ID.
-5. **Trigger.** Add the task from `orion_trigger_task.json` to the Orion job,
-   with that job ID.
-
-## Compute
-
-Use serverless compute. A new job cluster takes 4–6 minutes to start, and
-that delays the alert.
-
-**Check this first:** serverless cannot read `/dbfs/mnt/...` mounts. If
-Orion's `data_dir` is a DBFS mount, either use a small single-node CPU job
-cluster (slower start), or move `data_dir` to a Unity Catalog Volume or
-`/Workspace/Users/...`.
+3. **GitHub credential.** Databricks > User settings > Linked accounts >
+   GitHub, with a fine-grained token that can read this repo (Contents:
+   Read-only). It must belong to the identity the jobs run as.
+4. **Alert job.** Jobs > Create > Edit as JSON, paste `alert_job.json`.
+   Note the job ID.
+5. **Git folder for the relay.** Workspace > Shared > Create > Git folder,
+   URL of this repo, path `/Workspace/Shared/orion-critical-alert`. After
+   every merge to `main`, open it and click Pull.
+6. **Relay task.** Add `orion_relay_task.json` to the Orion job. It must use
+   the same compute as the Orion task, and the same study ID value.
+7. **Permission.** The identity the Orion job runs as needs *Can Manage Run*
+   on the alert job.
 
 ## Testing (prod untouched)
 
-```bash
-# 1. Local: unit tests + card preview
-python -m pytest -q
-python send_teams_alert.py --results-path samples/both_critical.json --dry-run
+```powershell
+# 1. Local: lint + tests + card preview
+.venv\Scripts\python -m pytest -q
+.venv\Scripts\python send_teams_alert.py --payload-file samples/alert_both.json --dry-run
 
 # 2. Local: real post to your personal chat
-python send_teams_alert.py --results-path samples/both_critical.json --webhook-url "<personal chat workflow URL>"
+.venv\Scripts\python send_teams_alert.py --payload-file samples/alert_both.json --webhook-url "<personal chat workflow URL>"
 ```
 
-3. **Databricks.** Create the alert job from `alert_job.json` and use
-   "Run now with different parameters", giving `study_uid` = a study Orion
-   has already processed. It only reads that study's output and posts to the
-   webhook. It does not run Orion and does not call rai-api. Try one study
-   with pneumothorax, one with effusion, one with both and one normal.
-4. **Prod.** Add the trigger task to the Orion job. Keep the personal-chat
-   secret for a day, then switch the secret to the channel URL.
+3. **Alert job alone.** Run now with different parameters, `payload_json` =
+   contents of `samples/alert_both.json`. The card must arrive in the chat.
+4. **Relay on the real cluster.** In a test copy of the Orion job, add the
+   relay with `--dry-run` instead of `--alert-job-id`. Run it for a study
+   with pneumothorax or effusion, and check the printed payload and the
+   modality in the task log.
+5. **End to end.** Remove `--dry-run`, add `--alert-job-id`, run again.
+6. **Prod.** Add the relay task to the prod Orion job. Keep the
+   personal-chat secret for a day, then switch it to the channel URL.
 
 ## Behaviour
 
 | Case | Result |
 |---|---|
-| No critical class | Logs and exits 0, nothing sent |
-| `pipeline_results.json` missing | Exit 1 (task shows failed) |
-| Orion task failed | Alert job is not started (`run_if: ALL_SUCCESS`) |
-| Webhook 5xx / 429 / network error | 2 retries, then the task fails |
+| Normal, or abnormal without a critical class | Relay logs and exits 0, nothing sent |
+| Orion failed before writing results | Relay exits 1 (`run_if: ALL_DONE`, so it still checks) |
+| Orion failed after writing results (e.g. report POST) | Alert still goes out |
+| Bad `payload_json` | Alert job fails at once |
+| Webhook 5xx / 429 / network error | 2 retries in code + 1 job retry, then the job fails |
 | Webhook other 4xx | Fails at once (wrong URL or payload) |
 
-The alert job runs after Orion has already posted its report, so an alert
-failure never affects the report. A failed alert shows as a failed run of
-`orion-critical-alert`; the Orion run also shows the trigger task as failed.
+The relay starts the alert job and returns at once, so the Orion run is not
+held up by Teams.
 
 ## Development
 
-CI (`.github/workflows/ci.yml`) runs on every pull request and on every
-push to `main`, and must pass before a change is merged:
+CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`:
 
 | Check | Command | What it catches |
 |---|---|---|
 | ruff | `ruff check .` | Bugs and style problems: unused imports, undefined names, import order, outdated syntax |
 | black | `black --check .` | Code not formatted the standard way |
-| pytest | `python -m pytest -q` | Changes that break the alert logic (see below) |
+| pytest | `python -m pytest -q` | Changes that break the alert logic |
 
-Settings for all three are in `pyproject.toml` (line length 100).
+Settings are in `pyproject.toml` (line length 100).
 
 ```powershell
 python -m venv .venv
@@ -125,21 +134,21 @@ python -m venv .venv
 .venv\Scripts\python -m pytest -q
 ```
 
-The tests in `tests/test_send_teams_alert.py` use the files in `samples/`
-and check that:
+The tests use the Orion v5 sample results in `samples/` and check that:
 
-- a study with both classes gives **one** card, with the highest
-  confidence for each class
-- a study with one class gives a card with exactly the four fields
-- a class that was not localized shows `Not localized`
-- a normal study sends nothing
-- Study ID falls back to the job's `study_uid` when the result has none
-- the results path matches Orion's `cxr_study_jobs/<study>/results/` layout
+- both classes in a study give **one** alert, with the highest score per class
+- an effusion-only study gives a one-class alert
+- a class with no overlay box gives `Not available`
+- normal studies and abnormal studies without a critical class send nothing
+- the relay reads the modality from a real DICOM and skips non-DICOM files
+- the relay starts the alert job with JSON-safe `payload_json`, and fails
+  when the result is missing or the job ID is not given
+- the alert job rejects a bad `payload_json`, posts the card, and fails
+  without a webhook URL
 - the card has the shape a Teams Workflow webhook expects
-- `--dry-run` works, and a missing results file makes the job fail
 
 The tests never call Teams or Databricks.
 
-Because the Databricks job pulls `main` on every run, a merge to `main`
-is a production deploy. Protect `main` so changes go through a pull
+The alert job pulls `main` on every run, so a merge to `main` is a
+production deploy for it. Protect `main` so changes go through a pull
 request with passing CI.
