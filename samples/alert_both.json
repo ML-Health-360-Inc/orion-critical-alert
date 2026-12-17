@@ -1,0 +1,14 @@
+{
+  "study_id": "1.2.826.0.1.3680043.8.498.TEST.BOTH",
+  "modality": "DX",
+  "critical_classes": [
+    {
+      "name": "Pneumothorax",
+      "confidence": 0.8731
+    },
+    {
+      "name": "Pleural Effusion",
+      "confidence": 0.7124
+    }
+  ]
+}
