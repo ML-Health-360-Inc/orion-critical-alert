@@ -1,5 +1,5 @@
 {
-  "_readme": "Separate alert job. Runs on Orion's all-purpose cluster (Orion-CXR-v5.0). Code from GitHub main. Started by critical_relay.py with payload_json. Create once: Jobs > Create > Edit as JSON (delete this _readme line first) or `databricks jobs create --json @alert_job.json`. Test: Run now with payload_json = contents of samples/alert_both.json.",
+  "_readme": "Separate alert job. Runs on the all-purpose cluster Orion CXR Clinical Drift Monitoring (not Orion's cluster). Code from GitHub main. Started by critical_relay.py with payload_json. Create once: Jobs > Create > Edit as JSON (delete this _readme line first) or `databricks jobs create --json @alert_job.json`. Test: Run now with payload_json = contents of samples/alert_both.json.",
   "name": "orion-critical-alert",
   "max_concurrent_runs": 50,
   "timeout_seconds": 300,
@@ -12,7 +12,7 @@
   "tasks": [
     {
       "task_key": "send_teams_alert",
-      "existing_cluster_id": "1012-043351-ftod9uos",
+      "existing_cluster_id": "1112-044900-z1cib15o",
       "spark_python_task": {
         "python_file": "send_teams_alert.py",
         "source": "GIT",
