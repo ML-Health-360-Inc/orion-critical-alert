@@ -75,7 +75,7 @@ cluster (slower start), or move `data_dir` to a Unity Catalog Volume or
 
 ```bash
 # 1. Local: unit tests + card preview
-python -m pytest tests -q
+python -m pytest -q
 python send_teams_alert.py --results-path samples/both_critical.json --dry-run
 
 # 2. Local: real post to your personal chat
@@ -103,3 +103,43 @@ python send_teams_alert.py --results-path samples/both_critical.json --webhook-u
 The alert job runs after Orion has already posted its report, so an alert
 failure never affects the report. A failed alert shows as a failed run of
 `orion-critical-alert`; the Orion run also shows the trigger task as failed.
+
+## Development
+
+CI (`.github/workflows/ci.yml`) runs on every pull request and on every
+push to `main`, and must pass before a change is merged:
+
+| Check | Command | What it catches |
+|---|---|---|
+| ruff | `ruff check .` | Bugs and style problems: unused imports, undefined names, import order, outdated syntax |
+| black | `black --check .` | Code not formatted the standard way |
+| pytest | `python -m pytest -q` | Changes that break the alert logic (see below) |
+
+Settings for all three are in `pyproject.toml` (line length 100).
+
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install -r requirements-dev.txt
+.venv\Scripts\ruff check --fix .
+.venv\Scripts\black .
+.venv\Scripts\python -m pytest -q
+```
+
+The tests in `tests/test_send_teams_alert.py` use the files in `samples/`
+and check that:
+
+- a study with both classes gives **one** card, with the highest
+  confidence for each class
+- a study with one class gives a card with exactly the four fields
+- a class that was not localized shows `Not localized`
+- a normal study sends nothing
+- Study ID falls back to the job's `study_uid` when the result has none
+- the results path matches Orion's `cxr_study_jobs/<study>/results/` layout
+- the card has the shape a Teams Workflow webhook expects
+- `--dry-run` works, and a missing results file makes the job fail
+
+The tests never call Teams or Databricks.
+
+Because the Databricks job pulls `main` on every run, a merge to `main`
+is a production deploy. Protect `main` so changes go through a pull
+request with passing CI.
