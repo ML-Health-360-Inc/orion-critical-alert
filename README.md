@@ -1,129 +1,120 @@
 # orion-critical-alert
 
-Sends a Teams alert as soon as Orion CXR v5 finds a critical class:
+Sends a Teams alert when Orion CXR v5 finds a critical class:
 **Pneumothorax** or **Pleural Effusion** (Orion class `Effusion`).
 
-The Orion code is not changed. The Orion job gets one small task, and the
-alert itself is a separate Databricks job that runs on the all-purpose
-cluster `Orion CXR Clinical Drift Monitoring`.
+Nothing in Orion changes: not its code, not its job, not its cluster. A
+separate Databricks job reads Orion's governance database, where Orion logs
+every finished study, and posts the card.
 
 ```
-Orion job (cluster Orion-CXR-v5.0)
-  [orion task] ──► [critical_relay]   reads /data/cxr_study_jobs/<study>/, ~2 s
-                        │  critical found → start alert job with payload_json
-                        ▼                    (does not wait)
-Alert job (separate job, cluster Orion CXR Clinical Drift Monitoring)
-  [send_teams_alert]  payload_json → Teams Workflow webhook
+Orion job (unchanged) ──writes──► Postgres orion_governance
+                                        ▲  read-only, every 30 s
+Poller job (continuous, cluster Orion CXR Clinical Drift Monitoring)
+  [db_poller]  new finished study with Pneumothorax/Effusion → Teams Workflow webhook
 ```
 
-## Why a relay task
+A card arrives about 30 seconds after Orion finishes a study (poll interval).
 
-Orion v5 has no `pipeline.data_dir` in its config, so it writes to `/data`,
-which is the cluster's **local disk**. No other cluster can read it, and
-it is lost when the cluster terminates. So the relay runs on the same
-cluster right after Orion, reads the result there and hands a small JSON to
-the alert job. The alert job reads no files, so it runs on a different
-cluster, `Orion CXR Clinical Drift Monitoring` (DBR 17.3 LTS ML).
+## Where the data comes from
 
-That cluster terminates after 120 minutes idle. If it is not running when
-an alert comes, the alert waits for it to start (several minutes).
+Orion writes these rows at the end of each study run, in the same second.
 
-We do not move `data_dir` to shared storage. That would keep every study's
-DICOMs and PNGs (patient data) on permanent storage and slow Orion down.
+| Card field | Source in `orion_governance` |
+|---|---|
+| Study ID | `orion_job_tat.study_guid` (the original StudyInstanceUID) |
+| Critical Class | `orion_detection_output` rows whose `classes_registry.class_name` is `Pneumothorax` or `Effusion` |
+| Model Confidence | highest `orion_detection_output.box_confidence` for that class (M8 detector box score) |
+| Modality | `orion_instance_input.modality` |
 
-## Card
+`orion_detection_output` holds only boxes above Orion's clinical threshold:
+on prod data, every study with a Pneumothorax or Effusion row has that class
+in its AI report, and none says "no pneumothorax / no effusion". So a row
+there means Orion reported the finding.
 
 One card per study. If both classes are found, they are in the same card.
 
-| Field | Source |
-|---|---|
-| Study ID | `original_study_instance_uid` in `pipeline_results.json` (falls back to `--study-id`) |
-| Critical Class | `models.detector.active_classes` (M8 detector) |
-| Modality | DICOM header of the first image in `pacs_download/` (not in `pipeline_results.json`) |
-| Model Confidence | highest `models.overlay_findings[*][].score` for that class (M8 detector box score) |
+## How the poller works
 
-The confidence is the **M8 detector box score**. The BC gate probabilities
-are per group ("Pleural" covers both classes), so they cannot be used per
-class. If Orion's zone mapping failed, `overlay_findings` is empty and the
-card says `Not available`.
+- Every `--interval` seconds (30) it reads studies whose
+  `orion_job_tat.job_end_time` is in the last `--lookback-minutes` (15).
+- It skips studies it already alerted. Sent study IDs are kept in
+  `/Workspace/Shared/orion-critical-alert-state/sent_studies.json` (3 days).
+  A study re-read in the next poll is not sent twice, and a failed post is
+  tried again in the next poll.
+- After `--max-minutes` (60) it returns. The job is **continuous**, so
+  Databricks starts it again at once. After 10 failed polls in a row it
+  fails, and the continuous job restarts it with backoff.
+- On first start it looks back only 15 minutes, so old studies are not
+  sent.
+- The session is read-only. The poller never writes to the database.
+- DB access: `psycopg2` if the runtime has it, otherwise Spark JDBC with the
+  PostgreSQL driver that ships with Databricks Runtime. Nothing is installed.
 
 ## Files
 
-| File | Runs where | What it does |
-|---|---|---|
-| `critical_relay.py` | Orion job, Orion's GPU cluster | Reads the result, starts the alert job if critical |
-| `send_teams_alert.py` | Alert job, cluster Orion CXR Clinical Drift Monitoring | Builds the card from `payload_json`, posts to Teams |
-| `alert_core.py` | both | Orion v5 parsing, card, HTTP |
-| `alert_job.json` | | Alert job definition |
-| `orion_relay_task.json` | | Task to add to the Orion job |
-
-`payload_json` example: `samples/alert_both.json`.
+| File | What it does |
+|---|---|
+| `db_poller.py` | **In use.** Polls `orion_governance`, posts one card per critical study |
+| `poller_job.json` | Poller job definition (continuous) |
+| `alert_core.py` | Card, HTTP post, class names (shared) |
+| `send_teams_alert.py` | Manual alert job: posts a card from `payload_json` (testing, re-sends) |
+| `alert_job.json` | Manual alert job definition |
+| `critical_relay.py`, `orion_relay_task.json` | Earlier design that needs a task in the Orion job. Not deployed |
 
 ## Setup
 
-1. **Teams Workflow.** In Teams, open Workflows and use the template
-   *"Send webhook alerts to a chat"* (personal test) or *"Post to a channel
-   when a webhook request is received"* (real channel). Copy the URL.
-2. **Secret.**
-   ```powershell
-   databricks secrets create-scope orion-alerts
-   databricks secrets put-secret orion-alerts teams_workflow_url --string-value "<workflow URL>"
+1. **Teams Workflow.** Teams > Workflows > template *"Send webhook alerts
+   to a chat"*. In the "Post card in a chat or channel" step choose
+   **Post in: Chat with Flow bot** (not "Chat with yourself", which fails).
+   For a channel use *"Post to a channel when a webhook request is
+   received"*. Copy the URL.
+2. **Secrets** in scope `orion-alerts`. In a notebook (the SDK on DBR 14.3
+   needs the context token passed in):
+   ```python
+   import getpass
+   from databricks.sdk import WorkspaceClient
+   ctx = dbutils.notebook.entry_point.getDbutils().notebook().getContext()
+   w = WorkspaceClient(host=ctx.apiUrl().get(), token=ctx.apiToken().get())
+   # w.secrets.create_scope(scope="orion-alerts")   # once
+   for key in ["teams_workflow_url", "pg_host", "pg_db", "pg_user", "pg_password"]:
+       w.secrets.put_secret(scope="orion-alerts", key=key, string_value=getpass.getpass(key + ": "))
    ```
-   To move from personal chat to the channel, change only this secret.
-3. **GitHub credential.** Databricks > User settings > Linked accounts >
-   GitHub, with a fine-grained token that can read this repo (Contents:
-   Read-only). It must belong to the identity the jobs run as.
-4. **Alert job.** Jobs > Create > Edit as JSON, paste `alert_job.json`
-   (delete the `_readme` line). Note the job ID. It uses
-   `existing_cluster_id` `1112-044900-z1cib15o` (`Orion CXR Clinical Drift
-   Monitoring`, DBR 17.3 LTS ML, Dedicated access). The job's *Run as*
-   identity must be the cluster's dedicated user or in its dedicated group,
-   and must have *Can Restart* on the cluster. No libraries
-   or environment variables are needed: the code uses the standard library,
-   and `dbutils` / `databricks-sdk` come with the runtime. If the Orion
-   cluster changes (for example to a new runtime), update the ID here.
-5. **Git folder for the relay.** Workspace > Shared > Create > Git folder,
-   URL of this repo, path `/Workspace/Shared/orion-critical-alert`. After
-   every merge to `main`, open it and click Pull.
-6. **Relay task.** Add `orion_relay_task.json` to the Orion job. It must use
-   the same compute as the Orion task, and the same study ID value.
-7. **Permission.** The identity the Orion job runs as needs *Can Manage Run*
-   on the alert job.
+   Clear the notebook outputs afterwards. To move from the test chat to the
+   channel, change only `teams_workflow_url`.
+3. **Poller job.** Jobs > Create > Edit as JSON, paste `poller_job.json`
+   (delete the `_readme` line). It runs on `Orion CXR Clinical Drift
+   Monitoring` (`1112-044900-z1cib15o`). The job's *Run as* identity needs
+   *Can Restart* on that cluster and read access to the secret scope.
+4. Start it first with `--dry-run` in the parameters (logs the alerts it
+   would send), then remove `--dry-run`.
 
-## Testing (prod untouched)
+A continuous job keeps the cluster busy, so the cluster no longer
+terminates after 120 idle minutes: it runs 24×7.
+
+## Testing
 
 ```powershell
-# 1. Local: lint + tests + card preview
 .venv\Scripts\python -m pytest -q
 .venv\Scripts\python send_teams_alert.py --payload-file samples/alert_both.json --dry-run
-
-# 2. Local: real post to your personal chat
-.venv\Scripts\python send_teams_alert.py --payload-file samples/alert_both.json --webhook-url "<personal chat workflow URL>"
 ```
 
-3. **Alert job alone.** Run now with different parameters, `payload_json` =
-   contents of `samples/alert_both.json`. The card must arrive in the chat.
-4. **Relay on the real cluster.** In a test copy of the Orion job, add the
-   relay with `--dry-run` instead of `--alert-job-id`. Run it for a study
-   with pneumothorax or effusion, and check the printed payload and the
-   modality in the task log.
-5. **End to end.** Remove `--dry-run`, add `--alert-job-id`, run again.
-6. **Prod.** Add the relay task to the prod Orion job. Keep the
-   personal-chat secret for a day, then switch it to the channel URL.
+On Databricks: run the poller job once with
+`["--once", "--dry-run", "--lookback-minutes", "1440"]` to see the alerts of
+the last 24 hours in the log without posting anything.
+
+The manual alert job (`alert_job.json`) still works for a test card:
+Run now with different parameters, `payload_json` = `samples/alert_both.json`.
 
 ## Behaviour
 
 | Case | Result |
 |---|---|
-| Normal, or abnormal without a critical class | Relay logs and exits 0, nothing sent |
-| Orion failed before writing results | Relay exits 1 (`run_if: ALL_DONE`, so it still checks) |
-| Orion failed after writing results (e.g. report POST) | Alert still goes out |
-| Bad `payload_json` | Alert job fails at once |
-| Webhook 5xx / 429 / network error | 2 retries in code + 1 job retry, then the job fails |
-| Webhook other 4xx | Fails at once (wrong URL or payload) |
-
-The relay starts the alert job and returns at once, so the Orion run is not
-held up by Teams.
+| Normal study, or no Pneumothorax/Effusion | Nothing sent |
+| Same study seen again (next poll, re-run of Orion) | Not sent again (within 3 days) |
+| Teams post fails | Logged, tried again next poll |
+| Database unreachable | Logged; after 10 failures in a row the run fails and restarts |
+| Webhook 5xx / 429 / network error | 2 retries inside one post |
 
 ## Development
 
@@ -145,21 +136,19 @@ python -m venv .venv
 .venv\Scripts\python -m pytest -q
 ```
 
-The tests use the Orion v5 sample results in `samples/` and check that:
+The tests check that:
 
-- both classes in a study give **one** alert, with the highest score per class
-- an effusion-only study gives a one-class alert
-- a class with no overlay box gives `Not available`
-- normal studies and abnormal studies without a critical class send nothing
-- the relay reads the modality from a real DICOM and skips non-DICOM files
-- the relay starts the alert job with JSON-safe `payload_json`, and fails
-  when the result is missing or the job ID is not given
-- the alert job rejects a bad `payload_json`, posts the card, and fails
-  without a webhook URL
+- the poller query covers the lookback window and both classes
+- both classes in a study give **one** alert, Pneumothorax first, highest score per class
+- a study is alerted once; a failed post is retried in the next poll
+- the sent-studies file is saved, read back and pruned
+- the poll loop stops at `--max-minutes` and fails after repeated DB errors
+- the manual alert job rejects a bad `payload_json`, posts the card, and
+  fails without a webhook URL
 - the card has the shape a Teams Workflow webhook expects
+- (earlier relay design) Orion v5 result parsing and DICOM modality reading
 
-The tests never call Teams or Databricks.
+The tests never call Teams, Databricks or the database.
 
-The alert job pulls `main` on every run, so a merge to `main` is a
-production deploy for it. Protect `main` so changes go through a pull
-request with passing CI.
+The jobs pull `main` on every run, so a merge to `main` is a production
+deploy. Protect `main` so changes go through a pull request with passing CI.
