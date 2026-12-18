@@ -16,7 +16,7 @@
         "python_file": "db_poller.py",
         "source": "GIT",
         "parameters": [
-          "--interval", "30",
+          "--interval", "60",
           "--lookback-minutes", "15",
           "--max-minutes", "60",
           "--secret-scope", "orion-alerts"
