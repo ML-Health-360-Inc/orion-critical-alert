@@ -154,12 +154,13 @@ def save_state(path: str, sent: dict[str, str], now: datetime) -> None:
 
 
 def _secret(scope: str, key: str) -> str:
+    """Secret value with surrounding whitespace removed (stray spaces/newlines from pasting)."""
     env = os.environ.get(f"ORION_{key.upper()}")
     if env:
-        return env
+        return env.strip()
     from databricks.sdk.runtime import dbutils  # bundled with Databricks Runtime
 
-    return dbutils.secrets.get(scope=scope, key=key)
+    return dbutils.secrets.get(scope=scope, key=key).strip()
 
 
 def make_fetch(scope: str) -> Callable[[str], list[tuple]]:
@@ -300,7 +301,9 @@ def main(argv=None, fetch=None, send=None, clock=None, sleep=time.sleep) -> int:
             logger.error("Poll failed (%d in a row): %s", failures, e)
             if failures >= 10:
                 return 1  # let the continuous job restart and surface the error
-        if args.once or clock() >= deadline:
+        if args.once:
+            return 1 if failures else 0
+        if clock() >= deadline:
             return 0
         sleep(args.interval)
 
