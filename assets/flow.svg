@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="250" viewBox="0 0 960 250" role="img" aria-label="Flow: Orion CXR v5 writes to Postgres orion_governance; Critical-Class-Alert-Job reads it every 90 seconds and posts a card through a Teams Workflow webhook to the Teams chat or channel">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#64748b"/>
+    </marker>
+    <style>
+      .box { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.5; }
+      .hl  { fill: #eff6ff; stroke: #2563eb; stroke-width: 2; }
+      .h { font: 700 15px 'Segoe UI', Helvetica, Arial, sans-serif; fill: #0f172a; }
+      .d { font: 400 12px 'Segoe UI', Helvetica, Arial, sans-serif; fill: #475569; }
+      .lab { font: 600 11px 'Segoe UI', Helvetica, Arial, sans-serif; fill: #64748b; }
+      .wire { stroke: #94a3b8; stroke-width: 2; fill: none; stroke-dasharray: 6 6; animation: flow 1s linear infinite; }
+      @keyframes flow { to { stroke-dashoffset: -12 } }
+      .spin { animation: spin 4s linear infinite; transform-origin: 488px 196px; }
+      @keyframes spin { to { transform: rotate(360deg) } }
+      @media (prefers-reduced-motion: reduce) { .wire, .spin { animation: none } }
+    </style>
+  </defs>
+  <rect width="960" height="250" rx="14" fill="#f8fafc"/>
+
+  <!-- boxes -->
+  <rect class="box" x="20"  y="60" width="170" height="96" rx="12"/>
+  <text class="h" x="105" y="96" text-anchor="middle">Orion CXR v5</text>
+  <text class="d" x="105" y="116" text-anchor="middle">existing job, unchanged</text>
+  <text class="d" x="105" y="134" text-anchor="middle">writes results per study</text>
+
+  <rect class="box" x="230" y="60" width="180" height="96" rx="12"/>
+  <text class="h" x="320" y="96" text-anchor="middle">Postgres</text>
+  <text class="d" x="320" y="116" text-anchor="middle">orion_governance</text>
+  <text class="d" x="320" y="134" text-anchor="middle">job_tat · detection_output</text>
+
+  <rect class="hl" x="450" y="44" width="210" height="128" rx="12"/>
+  <text class="h" x="555" y="80" text-anchor="middle">Critical-Class-Alert-Job</text>
+  <text class="d" x="555" y="100" text-anchor="middle">db_poller.py · continuous</text>
+  <text class="d" x="555" y="118" text-anchor="middle">CPU DS3_v2 · Drift cluster</text>
+  <text class="d" x="555" y="136" text-anchor="middle">dedup 3 days · read-only</text>
+
+  <rect class="box" x="700" y="60" width="110" height="96" rx="12"/>
+  <text class="h" x="755" y="96" text-anchor="middle">Teams</text>
+  <text class="d" x="755" y="116" text-anchor="middle">Workflow</text>
+  <text class="d" x="755" y="134" text-anchor="middle">webhook</text>
+
+  <rect class="box" x="840" y="60" width="100" height="96" rx="12"/>
+  <text class="h" x="890" y="96" text-anchor="middle">Chat /</text>
+  <text class="h" x="890" y="116" text-anchor="middle">Channel</text>
+  <text class="d" x="890" y="136" text-anchor="middle">1 card / study</text>
+
+  <!-- wires -->
+  <path class="wire" d="M190 108 H226" marker-end="url(#a)"/>
+  <text class="lab" x="208" y="98" text-anchor="middle">writes</text>
+  <path class="wire" d="M450 108 H414" marker-end="url(#a)"/>
+  <text class="lab" x="432" y="98" text-anchor="middle">reads</text>
+  <path class="wire" d="M660 108 H696" marker-end="url(#a)"/>
+  <text class="lab" x="678" y="98" text-anchor="middle">POST</text>
+  <path class="wire" d="M810 108 H836" marker-end="url(#a)"/>
+
+  <!-- poll timer -->
+  <g>
+    <circle cx="488" cy="196" r="13" fill="none" stroke="#2563eb" stroke-width="2"/>
+    <path class="spin" d="M488 196 L488 186" stroke="#2563eb" stroke-width="2.5" stroke-linecap="round"/>
+    <text class="d" x="508" y="200">checks every 90 s · looks back 15 min · ~1.5 min to card</text>
+  </g>
+
+  <!-- moving alert dot -->
+  <circle r="6" fill="#f43f5e">
+    <animateMotion dur="5s" repeatCount="indefinite" path="M105 108 H320 H555 H755 H890" keyPoints="0;0.25;0.25;0.55;0.75;1" keyTimes="0;0.2;0.4;0.65;0.85;1" calcMode="linear"/>
+  </circle>
+</svg>

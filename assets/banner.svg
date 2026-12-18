@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="200" viewBox="0 0 960 200" role="img" aria-label="Orion Critical Alert: Teams alerts for Pneumothorax and Pleural Effusion from Orion CXR v5">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1730"/>
+      <stop offset="1" stop-color="#14325c"/>
+    </linearGradient>
+    <linearGradient id="line" x1="0" x2="1">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#f43f5e"/>
+    </linearGradient>
+    <style>
+      .t { font: 700 38px 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f8fafc; }
+      .s { font: 400 17px 'Segoe UI', Helvetica, Arial, sans-serif; fill: #cbd5e1; }
+      .chip { font: 600 13px 'Segoe UI', Helvetica, Arial, sans-serif; }
+      .pulse { animation: pulse 1.6s ease-out infinite; transform-origin: 862px 70px; }
+      @keyframes pulse { 0% { transform: scale(1); opacity: .8 } 100% { transform: scale(3.2); opacity: 0 } }
+      .ecg { stroke-dasharray: 900; stroke-dashoffset: 900; animation: draw 3.2s linear infinite; }
+      @keyframes draw { 0% { stroke-dashoffset: 900 } 70% { stroke-dashoffset: 0 } 100% { stroke-dashoffset: 0; opacity: 0 } }
+      @media (prefers-reduced-motion: reduce) { .pulse, .ecg { animation: none; stroke-dashoffset: 0 } }
+    </style>
+  </defs>
+  <rect width="960" height="200" rx="16" fill="url(#bg)"/>
+  <path class="ecg" d="M40 160 H300 l14 -26 l12 44 l12 -64 l14 46 l10 0 H560 l14 -26 l12 44 l12 -64 l14 46 l10 0 H920"
+        fill="none" stroke="url(#line)" stroke-width="2.5" stroke-linejoin="round"/>
+  <text x="40" y="70" class="t">Orion Critical Alert</text>
+  <text x="40" y="102" class="s">Teams alert when Orion CXR v5 finds Pneumothorax or Pleural Effusion</text>
+  <g>
+    <rect x="40" y="118" width="122" height="26" rx="13" fill="#f43f5e22" stroke="#f43f5e"/>
+    <text x="101" y="136" text-anchor="middle" class="chip" fill="#fda4af">Pneumothorax</text>
+    <rect x="172" y="118" width="134" height="26" rx="13" fill="#f59e0b22" stroke="#f59e0b"/>
+    <text x="239" y="136" text-anchor="middle" class="chip" fill="#fcd34d">Pleural Effusion</text>
+    <rect x="316" y="118" width="150" height="26" rx="13" fill="#38bdf822" stroke="#38bdf8"/>
+    <text x="391" y="136" text-anchor="middle" class="chip" fill="#7dd3fc">read-only DB poller</text>
+  </g>
+  <circle class="pulse" cx="862" cy="70" r="14" fill="#f43f5e"/>
+  <circle cx="862" cy="70" r="14" fill="#f43f5e"/>
+  <text x="862" y="76" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="18" fill="#fff">!</text>
+</svg>

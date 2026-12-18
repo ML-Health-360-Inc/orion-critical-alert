@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="250" viewBox="0 0 520 250" role="img" aria-label="Example Teams card with sample values: Study ID, Critical Class Pneumothorax and Pleural Effusion, Modality DX, Model Confidence">
+  <defs>
+    <style>
+      .k { font: 600 13px 'Segoe UI', Helvetica, Arial, sans-serif; fill: #334155; }
+      .v { font: 400 13px 'Segoe UI', Helvetica, Arial, sans-serif; fill: #0f172a; }
+      .t { font: 700 16px 'Segoe UI', Helvetica, Arial, sans-serif; fill: #b91c1c; }
+      .m { font: 400 11px 'Segoe UI', Helvetica, Arial, sans-serif; fill: #64748b; }
+      .in { animation: in 6s ease-out infinite; }
+      @keyframes in { 0% { opacity: 0; transform: translateY(14px) } 10%, 90% { opacity: 1; transform: none } 100% { opacity: 0 } }
+      @media (prefers-reduced-motion: reduce) { .in { animation: none } }
+    </style>
+  </defs>
+  <rect width="520" height="250" rx="14" fill="#f1f5f9"/>
+  <g class="in">
+    <rect x="20" y="20" width="480" height="210" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+    <rect x="20" y="20" width="6" height="210" rx="3" fill="#dc2626"/>
+    <text class="m" x="44" y="46">Workflows · sample card (fake values)</text>
+    <text class="t" x="44" y="74">Critical finding detected</text>
+    <text class="k" x="44"  y="110">Study ID</text>         <text class="v" x="168" y="110">1.2.3.4.5.6789</text>
+    <text class="k" x="44"  y="138">Critical Class</text>   <text class="v" x="168" y="138">Pneumothorax, Pleural Effusion</text>
+    <text class="k" x="44"  y="166">Modality</text>         <text class="v" x="168" y="166">DX</text>
+    <text class="k" x="44"  y="194">Model Confidence</text> <text class="v" x="168" y="194">Pneumothorax: 0.2820 | Pleural Effusion: 0.6370</text>
+  </g>
+</svg>
