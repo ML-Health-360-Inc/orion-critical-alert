@@ -24,7 +24,7 @@ it starts again at once. Reads only (read-only session). Standard library plus
 the Postgres driver already on Databricks Runtime (psycopg2, or Spark JDBC).
 
 Usage:
-  python db_poller.py [--interval 30] [--lookback-minutes 15] [--max-minutes 60]
+  python db_poller.py [--interval 90] [--lookback-minutes 15] [--max-minutes 60]
                       [--secret-scope orion-alerts] [--state-file PATH] [--dry-run] [--once]
 """
 
@@ -255,7 +255,7 @@ def poll_once(
 
 def parse_args(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Orion governance DB -> Teams critical alert")
-    p.add_argument("--interval", type=float, default=30, help="Seconds between polls")
+    p.add_argument("--interval", type=float, default=90, help="Seconds between polls")
     p.add_argument("--lookback-minutes", type=float, default=15)
     p.add_argument("--max-minutes", type=float, default=60, help="Return after this long")
     p.add_argument("--secret-scope", default="orion-alerts")
