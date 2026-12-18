@@ -101,7 +101,18 @@ One card per study. If both classes are found, they are in the same card.
    `len(dbutils.secrets.get("orion-alerts", key))`.
 
 A continuous job keeps the cluster busy, so the cluster no longer
-terminates after 120 idle minutes: it runs 24×7.
+terminates after 120 idle minutes: it runs 24×7 (chosen 2026-12-18). For
+this the cluster was moved from a GPU node (`Standard_NC4as_T4_v3`) to a CPU
+node, `Standard_DS3_v2` (4 cores, 14 GB, 0.75 DBU/h), single node, DBR 17.3
+LTS ML. Rough cost 24×7: ~$470-510 a month (all-purpose DBU + VM); check the
+Azure bill for the real figure. `Standard_D4ds_v5` was not used: the
+subscription had no vCPU quota left for that family. Workloads on this
+cluster that need a GPU no longer run there.
+
+Studies by hour (30 days to 2026-12-18): 98% finish between 08:00 and 23:00
+IST, the peak is 09:30-12:30 IST; about 3 critical studies a month finish at
+night. Running only 08:00-23:00 IST with a morning catch-up would cost about
+a third less, if 24×7 is ever too expensive.
 
 ## Testing
 
