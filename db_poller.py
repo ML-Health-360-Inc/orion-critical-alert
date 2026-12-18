@@ -227,6 +227,7 @@ def poll_once(
     sent: dict[str, str],
     now: datetime,
     lookback_minutes: float,
+    dry_run: bool = False,
 ) -> int:
     """One poll. Returns how many alerts were sent."""
     rows = fetch(build_query(now - timedelta(minutes=lookback_minutes)))
@@ -243,7 +244,8 @@ def poll_once(
         sent[sid] = now.isoformat()
         count += 1
         logger.info(
-            "Alert sent: study=%s modality=%s classes=%s",
+            "%s: study=%s modality=%s classes=%s",
+            "Would send (dry run)" if dry_run else "Alert sent",
             sid,
             alert["modality"] or "-",
             [c["name"] for c in alert["critical_classes"]],
@@ -293,7 +295,10 @@ def main(argv=None, fetch=None, send=None, clock=None, sleep=time.sleep) -> int:
     while True:
         now = clock()
         try:
-            if poll_once(fetch, send, sent, now, args.lookback_minutes) and not args.dry_run:
+            if (
+                poll_once(fetch, send, sent, now, args.lookback_minutes, args.dry_run)
+                and not args.dry_run
+            ):
                 save_state(args.state_file, sent, now)
             failures = 0
         except Exception as e:

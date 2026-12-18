@@ -10,8 +10,8 @@ every finished study, and posts the card.
 ```
 Orion job (unchanged) ──writes──► Postgres orion_governance
                                         ▲  read-only, every 30 s
-Poller job (continuous, cluster Orion CXR Clinical Drift Monitoring)
-  [db_poller]  new finished study with Pneumothorax/Effusion → Teams Workflow webhook
+Critical-Class-Alert-Job (continuous, cluster Orion CXR Clinical Drift Monitoring)
+  [critical-class-alert: db_poller.py]  new finished study with Pneumothorax/Effusion → Teams Workflow webhook
 ```
 
 A card arrives about 30 seconds after Orion finishes a study (poll interval).
@@ -56,10 +56,10 @@ One card per study. If both classes are found, they are in the same card.
 | File | What it does |
 |---|---|
 | `db_poller.py` | **In use.** Polls `orion_governance`, posts one card per critical study |
-| `poller_job.json` | Poller job definition (continuous) |
+| `poller_job.json` | Definition of the live job `Critical-Class-Alert-Job` (ID `746270242417468`), continuous |
 | `alert_core.py` | Card, HTTP post, class names (shared) |
-| `send_teams_alert.py` | Manual alert job: posts a card from `payload_json` (testing, re-sends) |
-| `alert_job.json` | Manual alert job definition |
+| `send_teams_alert.py` | Posts a card from a payload JSON (local tests, manual re-sends). Not deployed |
+| `alert_job.json` | Job definition for `send_teams_alert.py`. Not deployed: the same job now runs the poller |
 | `critical_relay.py`, `orion_relay_task.json` | Earlier design that needs a task in the Orion job. Not deployed |
 
 ## Setup
@@ -82,12 +82,23 @@ One card per study. If both classes are found, they are in the same card.
    ```
    Clear the notebook outputs afterwards. To move from the test chat to the
    channel, change only `teams_workflow_url`.
-3. **Poller job.** Jobs > Create > Edit as JSON, paste `poller_job.json`
+3. **Poller job.** The live job is `Critical-Class-Alert-Job` (ID
+   `746270242417468`), task `critical-class-alert`, path `db_poller.py`,
+   max concurrent runs 1, no task retries, trigger **Continuous**. To
+   recreate it: Jobs > Create > Edit as JSON, paste `poller_job.json`
    (delete the `_readme` line). It runs on `Orion CXR Clinical Drift
    Monitoring` (`1112-044900-z1cib15o`). The job's *Run as* identity needs
    *Can Restart* on that cluster and read access to the secret scope.
-4. Start it first with `--dry-run` in the parameters (logs the alerts it
-   would send), then remove `--dry-run`.
+4. Start it first with
+   `["--once","--dry-run","--lookback-minutes","1440","--secret-scope","orion-alerts"]`
+   (logs `Would send (dry run)` per study, posts nothing). Then set the
+   parameters from `poller_job.json` and add the Continuous trigger.
+   Use **Run now** after a merge, not *Repair run*: a repair re-uses the
+   Git commit of the original run.
+
+   Secret values are stripped of surrounding spaces. A stray space in
+   `pg_user` gives `password authentication failed`. Check lengths with
+   `len(dbutils.secrets.get("orion-alerts", key))`.
 
 A continuous job keeps the cluster busy, so the cluster no longer
 terminates after 120 idle minutes: it runs 24×7.
@@ -99,12 +110,12 @@ terminates after 120 idle minutes: it runs 24×7.
 .venv\Scripts\python send_teams_alert.py --payload-file samples/alert_both.json --dry-run
 ```
 
-On Databricks: run the poller job once with
+On Databricks: run the job once with
 `["--once", "--dry-run", "--lookback-minutes", "1440"]` to see the alerts of
 the last 24 hours in the log without posting anything.
 
-The manual alert job (`alert_job.json`) still works for a test card:
-Run now with different parameters, `payload_json` = `samples/alert_both.json`.
+For a test card without the database, run locally:
+`.venv\Scripts\python send_teams_alert.py --payload-file samples/alert_both.json --webhook-url "<URL>"`.
 
 ## Behaviour
 

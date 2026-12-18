@@ -1,6 +1,6 @@
 {
-  "_readme": "Continuous poller job: reads Orion's governance DB and posts Teams cards. Create once: Jobs > Create > Edit as JSON (delete this _readme line). Start with --dry-run added to parameters, check the log, then remove it.",
-  "name": "orion-critical-alert-db-poller",
+  "_readme": "Live job Critical-Class-Alert-Job (job ID 746270242417468), task critical-class-alert. Continuous poller: reads Orion's governance DB and posts Teams cards. To recreate: Jobs > Create > Edit as JSON (delete this _readme line). Test first with [\"--once\",\"--dry-run\",\"--lookback-minutes\",\"1440\",\"--secret-scope\",\"orion-alerts\"].",
+  "name": "Critical-Class-Alert-Job",
   "max_concurrent_runs": 1,
   "continuous": { "pause_status": "UNPAUSED" },
   "git_source": {
@@ -10,7 +10,7 @@
   },
   "tasks": [
     {
-      "task_key": "db_poller",
+      "task_key": "critical-class-alert",
       "existing_cluster_id": "1112-044900-z1cib15o",
       "spark_python_task": {
         "python_file": "db_poller.py",
