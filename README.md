@@ -70,9 +70,10 @@ card says `Not available`.
    databricks secrets put-secret orion-alerts teams_workflow_url --string-value "<workflow URL>"
    ```
    To move from personal chat to the channel, change only this secret.
-3. **GitHub credential.** Databricks > User settings > Linked accounts >
-   GitHub, with a fine-grained token that can read this repo (Contents:
-   Read-only). It must belong to the identity the jobs run as.
+3. **GitHub credential** (only while the repo is private). Databricks >
+   User settings > Linked accounts > GitHub, with a fine-grained token that
+   can read this repo (Contents: Read-only). It must belong to the identity
+   the jobs run as.
 4. **Alert job.** Jobs > Create > Edit as JSON, paste `alert_job.json`
    (delete the `_readme` line). Note the job ID. It uses
    `existing_cluster_id` `1112-044900-z1cib15o` (`Orion CXR Clinical Drift
@@ -86,9 +87,17 @@ card says `Not available`.
    URL of this repo, path `/Workspace/Shared/orion-critical-alert`. After
    every merge to `main`, open it and click Pull.
 6. **Relay task.** Add `orion_relay_task.json` to the Orion job. It must use
-   the same compute as the Orion task, and the same study ID value.
+   the same compute as the Orion task (`Orion-CXR-v5.0`,
+   `1012-043351-ftod9uos`), and the same study ID value. Alert job ID:
+   `746270242417468`.
 7. **Permission.** The identity the Orion job runs as needs *Can Manage Run*
    on the alert job.
+8. **Relay auth.** The relay calls the Jobs REST API (`/api/2.1/jobs/run-now`)
+   with the standard library, not `databricks-sdk`, because the SDK on DBR
+   14.3 cannot find credentials by itself. It uses the run's own context
+   token. Only if that is missing, it reads a token from secret
+   `orion-alerts/databricks_token` (a service principal token that can run
+   the alert job). Nothing is installed on the Orion cluster.
 
 ## Testing (prod untouched)
 
@@ -103,11 +112,15 @@ card says `Not available`.
 
 3. **Alert job alone.** Run now with different parameters, `payload_json` =
    contents of `samples/alert_both.json`. The card must arrive in the chat.
-4. **Relay on the real cluster.** In a test copy of the Orion job, add the
-   relay with `--dry-run` instead of `--alert-job-id`. Run it for a study
-   with pneumothorax or effusion, and check the printed payload and the
-   modality in the task log.
-5. **End to end.** Remove `--dry-run`, add `--alert-job-id`, run again.
+4. **Relay on the real cluster.** Do not clone the Orion job: a clone runs
+   the whole Orion pipeline again, with its side effects. Instead make a
+   one-task test job with only the relay task, on `Orion-CXR-v5.0`. Run it
+   while the cluster is still up after a prod Orion run of a study with
+   pneumothorax or effusion (`/data` is lost when the cluster terminates).
+   First with `--dry-run` instead of `--alert-job-id`: check the printed
+   payload and the modality in the task log.
+5. **End to end.** Same test job without `--dry-run`, with `--alert-job-id`.
+   The card must arrive, and the log shows `Jobs API auth: run context`.
 6. **Prod.** Add the relay task to the prod Orion job. Keep the
    personal-chat secret for a day, then switch it to the channel URL.
 
@@ -154,6 +167,9 @@ The tests use the Orion v5 sample results in `samples/` and check that:
 - the relay reads the modality from a real DICOM and skips non-DICOM files
 - the relay starts the alert job with JSON-safe `payload_json`, and fails
   when the result is missing or the job ID is not given
+- the relay's `jobs/run-now` call sends the right URL, token and
+  `job_parameters`, does not retry on 403, and fails clearly without
+  credentials
 - the alert job rejects a bad `payload_json`, posts the card, and fails
   without a webhook URL
 - the card has the shape a Teams Workflow webhook expects

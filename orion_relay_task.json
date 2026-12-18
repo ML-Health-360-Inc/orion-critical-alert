@@ -1,16 +1,16 @@
 {
-  "_readme": "The only change to the Orion job: add this task to its tasks[]. It must run on the SAME compute as the Orion task (it reads /data on that cluster's local disk): copy the Orion task's job_cluster_key, or use existing_cluster_id if Orion uses an all-purpose cluster. Code comes from a Databricks Git folder of this repo at /Workspace/Shared/orion-critical-alert (pull it after each merge). Replace every <...>.",
+  "_readme": "The only change to the Orion job: add this task to its tasks[]. It must run on the SAME compute as the Orion task (it reads /data on that cluster's local disk): Orion v5 uses the all-purpose cluster Orion-CXR-v5.0. Code comes from a Databricks Git folder of this repo at /Workspace/Shared/orion-critical-alert (pull it after each merge). Replace every <...>.",
   "task_key": "critical_relay",
   "depends_on": [{ "task_key": "<ORION_TASK_KEY>" }],
   "run_if": "ALL_DONE",
-  "job_cluster_key": "<SAME job_cluster_key AS THE ORION TASK>",
+  "existing_cluster_id": "1012-043351-ftod9uos",
   "spark_python_task": {
     "python_file": "/Workspace/Shared/orion-critical-alert/critical_relay.py",
     "source": "WORKSPACE",
     "parameters": [
       "--study-id", "<SAME study id value/reference AS THE ORION TASK's --study-id>",
       "--data-dir", "/data",
-      "--alert-job-id", "<orion-critical-alert JOB ID>"
+      "--alert-job-id", "746270242417468"
     ]
   },
   "timeout_seconds": 300,

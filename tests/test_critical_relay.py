@@ -45,7 +45,7 @@ def test_relay_triggers_alert_job_with_payload(tmp_path):
     calls = []
     rc = relay.main(
         ["--study-id", UID, "--data-dir", str(tmp_path), "--alert-job-id", "42"],
-        trigger=lambda job_id, alert: calls.append((job_id, alert)) or 999,
+        trigger=lambda job_id, alert, *_: calls.append((job_id, alert)) or 999,
     )
     assert rc == 0
     job_id, alert = calls[0]
@@ -82,3 +82,63 @@ def test_read_modality_skips_non_dicom_files(tmp_path):
     _write_dicom(root / "b_img", "CR")
     assert relay.read_modality(root) == "CR"
     assert relay.read_modality(tmp_path / "missing") == ""
+
+
+class _Resp:
+    def __init__(self, body):
+        self._b = json.dumps(body).encode()
+
+    def read(self):
+        return self._b
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_run_now_posts_job_parameters(monkeypatch):
+    seen = {}
+
+    def fake_urlopen(req, timeout):
+        seen["url"] = req.full_url
+        seen["auth"] = req.headers["Authorization"]
+        seen["body"] = json.loads(req.data)
+        return _Resp({"run_id": 123})
+
+    monkeypatch.setattr(relay.urllib.request, "urlopen", fake_urlopen)
+    alert = {"study_id": "x", "modality": "DX", "critical_classes": [{"name": "Pneumothorax"}]}
+    assert relay.run_now("https://h", "tok", 42, alert) == 123
+    assert seen["url"] == "https://h/api/2.1/jobs/run-now"
+    assert seen["auth"] == "Bearer tok"
+    assert seen["body"]["job_id"] == 42
+    assert json.loads(seen["body"]["job_parameters"]["payload_json"]) == alert
+
+
+def test_run_now_does_not_retry_on_403(monkeypatch):
+    calls = []
+
+    def fake_urlopen(req, timeout):
+        calls.append(1)
+        raise relay.urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, None)
+
+    monkeypatch.setattr(relay.urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(RuntimeError, match="403"):
+        relay.run_now("https://h", "tok", 42, {"critical_classes": []})
+    assert len(calls) == 1
+
+
+def test_credentials_from_env(monkeypatch):
+    monkeypatch.setenv("DATABRICKS_HOST", "https://h/")
+    monkeypatch.setenv("DATABRICKS_TOKEN", "tok")
+    assert relay.databricks_credentials("s", "k") == ("https://h", "tok", "env")
+
+
+def test_trigger_without_credentials_fails(monkeypatch):
+    monkeypatch.delenv("DATABRICKS_HOST", raising=False)
+    monkeypatch.delenv("DATABRICKS_TOKEN", raising=False)
+    monkeypatch.setattr(relay, "_dbutils", lambda: None)
+    monkeypatch.setattr(relay, "_workspace_url_from_spark", lambda: "")
+    with pytest.raises(RuntimeError, match="No Databricks host/token"):
+        relay.trigger_alert_job(42, {"critical_classes": []})
