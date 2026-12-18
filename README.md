@@ -9,12 +9,12 @@ every finished study, and posts the card.
 
 ```
 Orion job (unchanged) ──writes──► Postgres orion_governance
-                                        ▲  read-only, every 60 s
+                                        ▲  read-only, every 90 s
 Critical-Class-Alert-Job (continuous, cluster Orion CXR Clinical Drift Monitoring)
   [critical-class-alert: db_poller.py]  new finished study with Pneumothorax/Effusion → Teams Workflow webhook
 ```
 
-A card arrives within about a minute after Orion finishes a study (poll interval).
+A card arrives within about 90 seconds after Orion finishes a study (poll interval).
 
 ## Where the data comes from
 
@@ -36,7 +36,7 @@ One card per study. If both classes are found, they are in the same card.
 
 ## How the poller works
 
-- Every `--interval` seconds (60) it reads studies whose
+- Every `--interval` seconds (90) it reads studies whose
   `orion_job_tat.job_end_time` is in the last `--lookback-minutes` (15).
 - It skips studies it already alerted. Sent study IDs are kept in
   `/Workspace/Shared/orion-critical-alert-state/sent_studies.json` (3 days).
