@@ -1,0 +1,27 @@
+{
+  "_readme": "Continuous poller job: reads Orion's governance DB and posts Teams cards. Create once: Jobs > Create > Edit as JSON (delete this _readme line). Start with --dry-run added to parameters, check the log, then remove it.",
+  "name": "orion-critical-alert-db-poller",
+  "max_concurrent_runs": 1,
+  "continuous": { "pause_status": "UNPAUSED" },
+  "git_source": {
+    "git_url": "https://github.com/ML-Health-360-Inc/orion-critical-alert",
+    "git_provider": "gitHub",
+    "git_branch": "main"
+  },
+  "tasks": [
+    {
+      "task_key": "db_poller",
+      "existing_cluster_id": "1112-044900-z1cib15o",
+      "spark_python_task": {
+        "python_file": "db_poller.py",
+        "source": "GIT",
+        "parameters": [
+          "--interval", "30",
+          "--lookback-minutes", "15",
+          "--max-minutes", "60",
+          "--secret-scope", "orion-alerts"
+        ]
+      }
+    }
+  ]
+}
