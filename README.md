@@ -29,7 +29,7 @@ When Orion CXR v5 finds **Pneumothorax** or **Pleural Effusion** (Orion class
 > A separate Databricks job reads Orion's governance database, where Orion
 > logs every finished study, and posts the card.
 
-## ⚡ How it works
+## How it works
 
 <p align="center">
   <img src="assets/flow.svg" alt="Orion CXR v5 writes to Postgres orion_governance. Critical-Class-Alert-Job reads it every 90 seconds and posts one card per study to a Teams Workflow webhook." width="100%">
@@ -112,7 +112,7 @@ flowchart LR
   the PostgreSQL driver that ships with Databricks Runtime. Nothing is
   installed on the cluster.
 
-## 🧭 Decisions
+## Decisions
 
 Everything below was decided between 2026-12-16 and 2026-12-18.
 
@@ -157,7 +157,7 @@ Everything below was decided between 2026-12-16 and 2026-12-18.
 
 </details>
 
-## 📁 Files
+## Files
 
 | File | What it does |
 |---|---|
@@ -168,7 +168,7 @@ Everything below was decided between 2026-12-16 and 2026-12-18.
 | `tests/` | Unit tests; they never call Teams, Databricks or the database |
 | `assets/` | README images |
 
-## 🛠 Runbook
+##  Runbook
 
 ### Live settings
 
@@ -232,7 +232,7 @@ cancel the current run and the continuous trigger starts a new one.
 | Git `UNAUTHENTICATED` on run start | The job cannot read the repo. Add a Git credential (PAT) under Linked accounts |
 | No log line per poll | Normal: the poller logs only when it sends a card or something fails |
 
-## ✅ Behaviour
+## Behaviour
 
 | Case | Result |
 |---|---|
@@ -242,7 +242,7 @@ cancel the current run and the continuous trigger starts a new one.
 | Database unreachable | Logged; after 10 failures in a row the run fails and restarts |
 | Webhook 5xx / 429 / network error | 2 retries inside one post |
 
-## 🧪 Testing
+## Testing
 
 ```powershell
 .venv\Scripts\python -m pytest -q
@@ -269,7 +269,7 @@ The tests check that:
 - the card has the shape a Teams Workflow webhook expects
 - (earlier relay design) Orion v5 result parsing and DICOM modality reading
 
-## 🧑‍💻 Development
+## Development
 
 CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`:
 
@@ -290,6 +290,3 @@ python -m venv .venv
 Settings are in `pyproject.toml` (line length 100). Protect `main` so changes
 go through a pull request with passing CI.
 
-> [!CAUTION]
-> Never commit credentials, webhook URLs, `config_orion_cxr_v5.json` or
-> patient data. Samples and images use fake study IDs.
