@@ -100,9 +100,10 @@ One card per study. If both classes are found, they are in the same card.
    `pg_user` gives `password authentication failed`. Check lengths with
    `len(dbutils.secrets.get("orion-alerts", key))`.
 
-The cluster runs 24×7 (chosen 2026-12-18) and its auto-termination is
-turned off, so it keeps running (and costing) even if the poller job is
-paused or failing. Watch the job's failure notifications. For
+The cluster runs 24×7 (chosen 2026-12-18): the continuous job keeps it
+busy. Auto-termination stays at 120 minutes on purpose: it has no effect
+while the job runs, and stops the cluster (and the cost) two hours after the
+job is paused or keeps failing. Watch the job's failure notifications. For
 this the cluster was moved from a GPU node (`Standard_NC4as_T4_v3`) to a CPU
 node, `Standard_DS3_v2` (4 cores, 14 GB, 0.75 DBU/h), single node, DBR 17.3
 LTS ML. Rough cost 24×7: ~$470-510 a month (all-purpose DBU + VM); check the
