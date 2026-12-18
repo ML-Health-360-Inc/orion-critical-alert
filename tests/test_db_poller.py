@@ -106,3 +106,15 @@ def test_main_gives_up_after_repeated_db_errors():
         sleep=lambda s: None,
     )
     assert rc == 1
+
+
+def test_once_fails_when_poll_fails():
+    def boom(sql):
+        raise RuntimeError("password authentication failed")
+
+    assert poller.main(["--once", "--dry-run"], fetch=boom, send=lambda a: None) == 1
+
+
+def test_secret_is_stripped(monkeypatch):
+    monkeypatch.setenv("ORION_PG_PASSWORD", "  secret\n")
+    assert poller._secret("orion-alerts", "pg_password") == "secret"
