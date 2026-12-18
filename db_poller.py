@@ -154,12 +154,13 @@ def save_state(path: str, sent: dict[str, str], now: datetime) -> None:
 
 
 def _secret(scope: str, key: str) -> str:
+    """Secret value with surrounding whitespace removed (stray spaces/newlines from pasting)."""
     env = os.environ.get(f"ORION_{key.upper()}")
     if env:
-        return env
+        return env.strip()
     from databricks.sdk.runtime import dbutils  # bundled with Databricks Runtime
 
-    return dbutils.secrets.get(scope=scope, key=key)
+    return dbutils.secrets.get(scope=scope, key=key).strip()
 
 
 def make_fetch(scope: str) -> Callable[[str], list[tuple]]:
@@ -226,6 +227,7 @@ def poll_once(
     sent: dict[str, str],
     now: datetime,
     lookback_minutes: float,
+    dry_run: bool = False,
 ) -> int:
     """One poll. Returns how many alerts were sent."""
     rows = fetch(build_query(now - timedelta(minutes=lookback_minutes)))
@@ -242,7 +244,8 @@ def poll_once(
         sent[sid] = now.isoformat()
         count += 1
         logger.info(
-            "Alert sent: study=%s modality=%s classes=%s",
+            "%s: study=%s modality=%s classes=%s",
+            "Would send (dry run)" if dry_run else "Alert sent",
             sid,
             alert["modality"] or "-",
             [c["name"] for c in alert["critical_classes"]],
@@ -292,7 +295,10 @@ def main(argv=None, fetch=None, send=None, clock=None, sleep=time.sleep) -> int:
     while True:
         now = clock()
         try:
-            if poll_once(fetch, send, sent, now, args.lookback_minutes) and not args.dry_run:
+            if (
+                poll_once(fetch, send, sent, now, args.lookback_minutes, args.dry_run)
+                and not args.dry_run
+            ):
                 save_state(args.state_file, sent, now)
             failures = 0
         except Exception as e:
@@ -300,7 +306,9 @@ def main(argv=None, fetch=None, send=None, clock=None, sleep=time.sleep) -> int:
             logger.error("Poll failed (%d in a row): %s", failures, e)
             if failures >= 10:
                 return 1  # let the continuous job restart and surface the error
-        if args.once or clock() >= deadline:
+        if args.once:
+            return 1 if failures else 0
+        if clock() >= deadline:
             return 0
         sleep(args.interval)
 
